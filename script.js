@@ -3,7 +3,13 @@ const progressLabel = document.getElementById('progressLabel');
 const stepIndicator = document.getElementById('stepIndicator');
 const prevBtn = document.getElementById('prevBtn');
 const nextBtn = document.getElementById('nextBtn');
+const xpFill = document.getElementById('xpFill');
+const xpLabel = document.getElementById('xpLabel');
+const levelLabel = document.getElementById('levelLabel');
+const scoreLabel = document.getElementById('scoreLabel');
+const mapNodes = Array.from(document.querySelectorAll('.map-node'));
 
+const TOTAL = 6;
 let current = 1;
 
 const data = {
@@ -34,10 +40,20 @@ let qIndex = 0;
 let temperature = 1.0;
 let mask = false;
 
+const rowLabelsTokens = ['Token A', 'Token B', 'Token C'];
+const colLabelsDims = ['d1', 'd2', 'd3'];
+const colLabelsQ = ['q1', 'q2'];
+const colLabelsKV = ['k1', 'k2'];
+const colLabelsV = ['v1', 'v2'];
+const colLabelsScores = ['Key A', 'Key B', 'Key C'];
+const rowLabelsScores = ['Query A', 'Query B', 'Query C'];
+const colLabelsZ = ['z1', 'z2'];
+
 function init() {
   renderAll();
   bindNav();
   bindHero();
+  bindMap();
   bindLab();
   updateStep();
 }
@@ -50,32 +66,101 @@ function renderAll() {
   const A = softmax2d(scores);
   const Z = matMul(A, V);
 
-  renderMatrix('matX', data.X);
-  renderMatrix('matQ', Q);
-  renderMatrix('matK', K);
-  renderMatrix('matV', V);
-  renderMatrix('matS', scores);
-  renderMatrix('matA', A);
-  renderMatrix('matZ', Z);
+  renderMatrix('matX', data.X, { rowLabels: rowLabelsTokens, colLabels: colLabelsDims });
+  renderMatrix('matQ', Q, { rowLabels: rowLabelsTokens, colLabels: colLabelsQ });
+  renderMatrix('matK', K, { rowLabels: rowLabelsTokens, colLabels: colLabelsKV });
+  renderMatrix('matV', V, { rowLabels: rowLabelsTokens, colLabels: colLabelsV });
+  renderMatrix('matS', scores, { rowLabels: rowLabelsScores, colLabels: colLabelsScores });
+  renderMatrix('matA', A, { rowLabels: rowLabelsScores, colLabels: colLabelsScores });
+  renderMatrix('matZ', Z, { rowLabels: rowLabelsTokens, colLabels: colLabelsZ });
 
   updateLab();
 }
 
-function renderMatrix(id, m, highlightRow = null) {
+function renderMatrix(id, m, opts = {}) {
   const el = document.getElementById(id);
   if (!el) return;
+  const { rowLabels = [], colLabels = [] } = opts;
   el.innerHTML = '';
+
+  if (colLabels.length) {
+    const head = document.createElement('div');
+    head.className = 'matrix-row matrix-head';
+    if (rowLabels.length) {
+      const corner = document.createElement('div');
+      corner.className = 'matrix-label';
+      head.appendChild(corner);
+    }
+    colLabels.forEach(label => {
+      const cell = document.createElement('div');
+      cell.className = 'matrix-cell matrix-label';
+      cell.textContent = label;
+      head.appendChild(cell);
+    });
+    el.appendChild(head);
+  }
+
   m.forEach((row, r) => {
     const rowEl = document.createElement('div');
     rowEl.className = 'matrix-row';
-    row.forEach((v) => {
+    if (rowLabels.length) {
+      const label = document.createElement('div');
+      label.className = 'matrix-label';
+      label.textContent = rowLabels[r] || '';
+      rowEl.appendChild(label);
+    }
+    row.forEach((v, c) => {
       const cell = document.createElement('div');
       cell.className = 'matrix-cell';
-      if (highlightRow === r) cell.classList.add('highlight');
-      cell.textContent = v.toFixed(2);
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+      cell.textContent = Number.isFinite(v) ? v.toFixed(2) : '−∞';
       rowEl.appendChild(cell);
     });
     el.appendChild(rowEl);
+  });
+
+  if (!el.dataset.bound) {
+    bindMatrixInteractions(el);
+    el.dataset.bound = '1';
+  }
+}
+
+function bindMatrixInteractions(el) {
+  el.addEventListener('mouseover', (e) => {
+    const cell = e.target.closest('.matrix-cell[data-row]');
+    if (!cell) return;
+    const row = cell.dataset.row;
+    const col = cell.dataset.col;
+    highlightMatrix(el, row, col);
+  });
+
+  el.addEventListener('click', (e) => {
+    const cell = e.target.closest('.matrix-cell[data-row]');
+    if (!cell) return;
+    const row = cell.dataset.row;
+    const col = cell.dataset.col;
+    highlightMatrix(el, row, col, true);
+  });
+
+  el.addEventListener('mouseleave', () => {
+    clearHighlights(el);
+  });
+}
+
+function highlightMatrix(el, row, col, sticky = false) {
+  el.querySelectorAll('.matrix-cell').forEach(c => {
+    const sameRow = c.dataset.row === row;
+    const sameCol = c.dataset.col === col;
+    c.classList.toggle('focus', sameRow || sameCol);
+    c.classList.toggle('active', sticky && sameRow && sameCol);
+  });
+}
+
+function clearHighlights(el) {
+  el.querySelectorAll('.matrix-cell').forEach(c => {
+    c.classList.remove('focus');
+    c.classList.remove('active');
   });
 }
 
@@ -85,7 +170,7 @@ function bindNav() {
     updateStep();
   });
   nextBtn.addEventListener('click', () => {
-    current = Math.min(6, current + 1);
+    current = Math.min(TOTAL, current + 1);
     updateStep();
   });
 }
@@ -100,15 +185,42 @@ function bindHero() {
   });
 }
 
+function bindMap() {
+  mapNodes.forEach(node => {
+    node.addEventListener('click', () => {
+      current = parseInt(node.dataset.goto, 10);
+      updateStep();
+      scrollToStep();
+    });
+  });
+}
+
 function updateStep() {
   steps.forEach(step => {
     step.style.display = step.dataset.step == current ? 'block' : 'none';
   });
-  progressLabel.textContent = `Etapa ${current} / 6`;
-  stepIndicator.textContent = `Etapa ${current} / 6`;
+
+  mapNodes.forEach(node => {
+    const val = parseInt(node.dataset.goto, 10);
+    node.classList.toggle('active', val === current);
+    node.classList.toggle('done', val < current);
+  });
+
+  updateHUD();
+  stepIndicator.textContent = `Fase ${current} / ${TOTAL}`;
   prevBtn.disabled = current === 1;
-  nextBtn.disabled = current === 6;
+  nextBtn.disabled = current === TOTAL;
   scrollToStep();
+}
+
+function updateHUD() {
+  const xp = (current - 1) * 120;
+  const maxXp = TOTAL * 120;
+  const pct = Math.min(100, Math.round((xp / maxXp) * 100));
+  xpFill.style.width = `${pct}%`;
+  xpLabel.textContent = `XP ${xp} / ${maxXp}`;
+  levelLabel.textContent = current;
+  scoreLabel.textContent = (current - 1) * 250;
 }
 
 function scrollToStep() {
@@ -155,8 +267,14 @@ function updateLab() {
   if (mask) scores = scores.map((v, i) => i > qIndex ? -Infinity : v);
   const weights = softmax1d(scores);
 
-  renderMatrix('labScores', [scores], 0);
-  renderMatrix('labWeights', [weights], 0);
+  renderMatrix('labScores', [scores], {
+    rowLabels: [`Query ${String.fromCharCode(65 + qIndex)}`],
+    colLabels: ['Key A', 'Key B', 'Key C']
+  });
+  renderMatrix('labWeights', [weights], {
+    rowLabels: [`Query ${String.fromCharCode(65 + qIndex)}`],
+    colLabels: ['A', 'B', 'C']
+  });
 }
 
 function matMul(a, b) {
