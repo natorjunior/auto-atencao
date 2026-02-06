@@ -1685,6 +1685,100 @@ function selectVizToken(idx) {
   `).join('');
 }
 
+// ─── Interactive Lab ───
+let labLast = { weights: [] };
+
+function initLab() {
+  const qBtns = document.querySelectorAll('#labQueries .pill');
+  qBtns.forEach(b => {
+    b.addEventListener('click', () => {
+      labQueryIdx = +b.dataset.i;
+      qBtns.forEach(x => x.classList.toggle('active', x === b));
+      updateLab();
+    });
+  });
+
+  const temp = document.getElementById('labTemp');
+  const tempVal = document.getElementById('labTempVal');
+  temp.addEventListener('input', () => {
+    labTemp = parseFloat(temp.value);
+    tempVal.textContent = labTemp.toFixed(1);
+    updateLab();
+  });
+
+  const mask = document.getElementById('labMask');
+  mask.addEventListener('change', () => {
+    labMask = mask.checked;
+    updateLab();
+  });
+
+  document.querySelectorAll('#labChoices button').forEach(b => {
+    b.addEventListener('click', () => checkLabChoice(+b.dataset.i));
+  });
+
+  updateLab();
+}
+
+function updateLab() {
+  const Q = labData.Q;
+  const K = labData.K;
+  const V = labData.V;
+  const scale = Math.sqrt(labData.d_k) * labTemp;
+  let scores = K.map(k => dot(Q[labQueryIdx], k) / scale);
+  if (labMask) scores = scores.map((v, j) => (j > labQueryIdx ? -Infinity : v));
+  const weights = softmax1d(scores);
+
+  const ctx = [0, 0];
+  weights.forEach((w, j) => {
+    ctx[0] += w * V[j][0];
+    ctx[1] += w * V[j][1];
+  });
+
+  renderValues('labScores', scores);
+  renderValues('labWeights', weights);
+  renderValues('labContext', ctx);
+
+  labLast = { weights };
+  const fb = document.getElementById('labFeedback');
+  fb.className = 'lab-feedback';
+  fb.textContent = '';
+}
+
+function checkLabChoice(i) {
+  const w = labLast.weights;
+  const maxIdx = w.indexOf(Math.max(...w));
+  const fb = document.getElementById('labFeedback');
+  if (i === maxIdx) {
+    fb.className = 'lab-feedback ok';
+    fb.textContent = 'Correto! Esse token recebeu o maior peso de atenção.';
+  } else {
+    fb.className = 'lab-feedback nok';
+    fb.textContent = `Quase. O maior peso está no Token ${String.fromCharCode(65 + maxIdx)}.`;
+  }
+}
+
+function renderValues(id, arr) {
+  const el = document.getElementById(id);
+  el.innerHTML = arr.map(v => `<div class="lab-val">${fmt(v)}</div>`).join('');
+}
+
+function fmt(v) {
+  if (!Number.isFinite(v)) return '−∞';
+  return v.toFixed(3);
+}
+
+function softmax1d(arr) {
+  const finite = arr.filter(Number.isFinite);
+  const max = finite.length ? Math.max(...finite) : 0;
+  const exps = arr.map(v => (v === -Infinity ? 0 : Math.exp(v - max)));
+  const sum = exps.reduce((a, b) => a + b, 0) || 1;
+  return exps.map(v => v / sum);
+}
+
+function dot(a, b) {
+  return a.reduce((s, v, i) => s + v * b[i], 0);
+}
+
 // ─── Flow Steps ───
 function flowStep(dir) {
   const nxt = flowIdx + dir;
