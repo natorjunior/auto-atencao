@@ -1,0 +1,1847 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jornada: Auto-Atenção (Self-Attention)</title>
+  <style>
+    :root {
+      --bg: #0f1a1f;
+      --bg-2: #14252c;
+      --bg-3: #0a1418;
+      --ink: #e9f2f1;
+      --muted: #8a9e9c;
+      --muted-light: #b7c6c4;
+      --accent: #f7c45f;
+      --accent-2: #7bd3c6;
+      --accent-3: #ff6b9d;
+      --accent-4: #a78bfa;
+      --line: rgba(255,255,255,0.10);
+      --code-bg: #0b1419;
+      --equation-bg: #122229;
+      --shadow: 0 8px 30px rgba(0,0,0,0.4);
+      --radius: 16px;
+      --success: #4ade80;
+      --error: #f87171;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Spectral", Georgia, serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.65;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* ── App Shell ── */
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* ── Top Bar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px;
+      background: var(--bg-2);
+      border-bottom: 1px solid var(--line);
+      z-index: 10;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+
+    .topbar-brand svg { flex-shrink: 0; }
+
+    /* Step Indicators */
+    .steps-bar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .step-pill {
+      width: 32px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--line);
+      cursor: pointer;
+      transition: all 0.35s ease;
+      position: relative;
+    }
+
+    .step-pill.active {
+      background: var(--accent);
+      width: 48px;
+      box-shadow: 0 0 12px rgba(247,196,95,0.35);
+    }
+
+    .step-pill.done {
+      background: var(--success);
+    }
+
+    .step-pill:hover { opacity: 0.8; }
+
+    .topbar-meta {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* ── Page Container ── */
+    .page-container {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .page {
+      position: absolute;
+      inset: 0;
+      padding: 40px 24px;
+      overflow-y: auto;
+      display: flex;
+      justify-content: center;
+      opacity: 0;
+      transform: translateX(60px);
+      pointer-events: none;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    .page.active {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+
+    .page.exit-left {
+      opacity: 0;
+      transform: translateX(-60px);
+    }
+
+    .page-inner {
+      width: 100%;
+      max-width: 780px;
+    }
+
+    /* ── Bottom Bar ── */
+    .bottombar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--bg-2);
+      border-top: 1px solid var(--line);
+      gap: 12px;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0e1418;
+      box-shadow: 0 4px 14px rgba(247,196,95,0.25);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 6px 20px rgba(247,196,95,0.4);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted-light);
+      border: 1px solid var(--line);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #0e1418;
+    }
+
+    .btn-sm {
+      padding: 8px 14px;
+      font-size: 0.82rem;
+    }
+
+    /* ── Typography ── */
+    .page-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 16px;
+    }
+
+    .page-tag-accent  { color: var(--accent); }
+    .page-tag-teal    { color: var(--accent-2); }
+    .page-tag-pink    { color: var(--accent-3); }
+    .page-tag-purple  { color: var(--accent-4); }
+    .page-tag-green   { color: var(--success); }
+
+    .page-title {
+      font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+      line-height: 1.2;
+      margin-bottom: 16px;
+    }
+
+    .page-subtitle {
+      color: var(--muted-light);
+      font-size: 1.1rem;
+      margin-bottom: 32px;
+      max-width: 600px;
+    }
+
+    /* ── Cards Grid ── */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin: 24px 0;
+    }
+
+    .card {
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 22px;
+      transition: all 0.3s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(255,255,255,0.18);
+      transform: translateY(-3px);
+      box-shadow: var(--shadow);
+    }
+
+    .card-emoji { font-size: 1.8rem; margin-bottom: 10px; }
+    .card-title { font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+    .card-text  { font-size: 0.9rem; color: var(--muted-light); }
+
+    .card-colored {
+      border-left: 4px solid;
+      padding-left: 20px;
+    }
+
+    /* ── Substeps ── */
+    .substeps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      margin: 26px 0;
+    }
+
+    .substep {
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .substep h3 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .substep p {
+      margin: 0;
+      color: var(--muted-light);
+      font-size: 0.92rem;
+    }
+
+    .substep svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .equation-small {
+      font-size: 0.95rem;
+      padding: 14px;
+      margin: 12px 0 0;
+    }
+
+    /* ── Interactive Lab ── */
+    .lab {
+      background: linear-gradient(160deg, rgba(123,211,198,0.06), rgba(247,196,95,0.04));
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 22px;
+      margin: 28px 0;
+    }
+
+    .lab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .lab-card {
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .lab-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--ink);
+    }
+
+    .lab-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted-light);
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted-light);
+      padding: 8px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      transition: all 0.2s ease;
+    }
+
+    .pill.active {
+      background: var(--accent);
+      color: #0e1418;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    .lab-range {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lab-range input[type="range"] {
+      width: 100%;
+    }
+
+    .lab-table {
+      display: grid;
+      gap: 8px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.85rem;
+      color: var(--muted-light);
+    }
+
+    .lab-row {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .lab-row strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .lab-values {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .lab-val {
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      padding: 6px 10px;
+      border-radius: 8px;
+      min-width: 58px;
+      text-align: center;
+    }
+
+    .lab-check {
+      border-top: 1px dashed var(--line);
+      padding-top: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .lab-choices {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .lab-choices button {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted-light);
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .lab-feedback {
+      font-size: 0.9rem;
+      display: none;
+      padding: 10px 12px;
+      border-radius: 10px;
+    }
+
+    .lab-feedback.ok {
+      display: block;
+      background: rgba(74,222,128,0.12);
+      border: 1px solid var(--success);
+      color: var(--success);
+    }
+
+    .lab-feedback.nok {
+      display: block;
+      background: rgba(248,113,113,0.12);
+      border: 1px solid var(--error);
+      color: var(--error);
+    }
+
+    /* ── Illustration ── */
+    .illustration {
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      margin: 24px 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .illustration svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .illustration-caption {
+      text-align: center;
+      color: var(--muted-light);
+      font-size: 0.9rem;
+    }
+
+    /* ── Equation ── */
+    .equation {
+      background: var(--equation-bg);
+      border: 1px dashed rgba(123,211,198,0.45);
+      padding: 22px;
+      border-radius: 12px;
+      font-family: "IBM Plex Mono", monospace;
+      color: var(--accent-2);
+      text-align: center;
+      font-size: 1.05rem;
+      margin: 24px 0;
+      overflow-x: auto;
+    }
+
+    /* ── Callout ── */
+    .callout {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      background: linear-gradient(130deg, rgba(123,211,198,0.08), rgba(247,196,95,0.05));
+      border: 1px solid rgba(247,196,95,0.2);
+      border-radius: 12px;
+      padding: 18px;
+      margin: 24px 0;
+      color: var(--muted-light);
+      font-size: 0.95rem;
+    }
+
+    .callout-icon { font-size: 1.4rem; flex-shrink: 0; }
+
+    /* ── Attention Viz ── */
+    .viz-box {
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 28px;
+      margin: 24px 0;
+    }
+
+    .viz-sentence {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+
+    .viz-token {
+      padding: 12px 20px;
+      background: var(--bg-2);
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 1rem;
+      transition: all 0.3s ease;
+      user-select: none;
+    }
+
+    .viz-token:hover { border-color: var(--accent); }
+
+    .viz-token.selected {
+      background: var(--accent);
+      color: #0e1418;
+      border-color: var(--accent);
+      box-shadow: 0 0 20px rgba(247,196,95,0.35);
+    }
+
+    .attention-bars {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      min-height: 120px;
+      align-items: flex-end;
+    }
+
+    .att-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .att-bar-fill {
+      width: 48px;
+      border-radius: 6px 6px 2px 2px;
+      background: linear-gradient(to top, var(--accent-2), rgba(123,211,198,0.3));
+      transition: height 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #0e1418;
+      min-height: 8px;
+    }
+
+    .att-bar-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .viz-placeholder {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px;
+      font-size: 0.95rem;
+    }
+
+    /* ── Flow Steps ── */
+    .flow {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 24px 0;
+    }
+
+    .flow-item {
+      display: flex;
+      gap: 16px;
+      padding: 18px;
+      border-radius: 12px;
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      opacity: 0.35;
+      transition: all 0.4s ease;
+    }
+
+    .flow-item.active {
+      opacity: 1;
+      border-color: var(--accent-2);
+      box-shadow: 0 0 20px rgba(123,211,198,0.12);
+    }
+
+    .flow-item.done {
+      opacity: 0.7;
+      border-color: var(--success);
+    }
+
+    .flow-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg-2);
+      border: 2px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+      transition: all 0.3s ease;
+    }
+
+    .flow-item.active .flow-num {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: #0e1418;
+    }
+
+    .flow-item.done .flow-num {
+      background: var(--success);
+      border-color: var(--success);
+      color: #0e1418;
+    }
+
+    .flow-body h4 { margin-bottom: 2px; font-size: 0.95rem; }
+    .flow-body p  { font-size: 0.85rem; color: var(--muted-light); }
+
+    .flow-controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    /* ── Code Block ── */
+    .code-block {
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      margin: 24px 0;
+    }
+
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 18px;
+      background: rgba(255,255,255,0.03);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .code-lang {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.75rem;
+      color: var(--accent-2);
+    }
+
+    .code-body {
+      padding: 20px;
+      overflow-x: auto;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.88rem;
+      line-height: 1.7;
+      color: #ddd;
+      white-space: pre;
+    }
+
+    .code-body .kw  { color: var(--accent-3); }
+    .code-body .fn  { color: var(--accent-2); }
+    .code-body .cm  { color: #5a7a76; }
+    .code-body .str { color: var(--accent); }
+    .code-body .op  { color: var(--muted-light); }
+
+    /* ── Quiz ── */
+    .quiz-progress-dots {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .q-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--line);
+      transition: all 0.3s ease;
+    }
+
+    .q-dot.current { background: var(--accent); box-shadow: 0 0 8px rgba(247,196,95,0.4); }
+    .q-dot.done    { background: var(--success); }
+
+    .quiz-q {
+      font-size: 1.15rem;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
+    .quiz-opts {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .quiz-opt {
+      width: 100%;
+      padding: 16px 20px;
+      background: var(--bg-3);
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      color: var(--ink);
+      text-align: left;
+      font-size: 0.95rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .quiz-opt:hover:not(.correct):not(.wrong) {
+      border-color: var(--accent);
+      padding-left: 26px;
+    }
+
+    .quiz-opt.correct {
+      border-color: var(--success);
+      background: rgba(74,222,128,0.1);
+    }
+
+    .quiz-opt.wrong {
+      border-color: var(--error);
+      background: rgba(248,113,113,0.08);
+    }
+
+    .quiz-feedback {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      display: none;
+    }
+
+    .quiz-feedback.show { display: block; }
+    .quiz-feedback.ok   { background: rgba(74,222,128,0.1); border: 1px solid var(--success); color: var(--success); }
+    .quiz-feedback.nok  { background: rgba(248,113,113,0.1); border: 1px solid var(--error); color: var(--error); }
+
+    /* ── Hero / Start ── */
+    .hero-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding-top: 6vh;
+    }
+
+    .hero-badge {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(247,196,95,0.1);
+      border: 1px solid rgba(247,196,95,0.2);
+      padding: 6px 16px;
+      border-radius: 50px;
+      margin-bottom: 24px;
+    }
+
+    .hero-title {
+      font-size: clamp(2.4rem, 5vw, 3.8rem);
+      line-height: 1.1;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, var(--ink) 30%, var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-desc {
+      color: var(--muted-light);
+      font-size: 1.15rem;
+      max-width: 520px;
+      margin-bottom: 36px;
+    }
+
+    .hero-stats {
+      display: flex;
+      gap: 40px;
+      margin-bottom: 40px;
+    }
+
+    .hero-stat-val {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--accent-2);
+    }
+
+    .hero-stat-lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* ── Checklist ── */
+    .checklist {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 24px 0;
+    }
+
+    .checklist li {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      transition: all 0.3s ease;
+    }
+
+    .checklist li.checked {
+      border-color: rgba(74,222,128,0.3);
+    }
+
+    .chk {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 2px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 0.75rem;
+      transition: all 0.3s ease;
+    }
+
+    .checklist li.checked .chk {
+      background: var(--success);
+      border-color: var(--success);
+      color: #0e1418;
+    }
+
+    .completion-ring {
+      width: 120px;
+      height: 120px;
+      margin: 30px auto;
+      position: relative;
+    }
+
+    .completion-ring svg {
+      transform: rotate(-90deg);
+    }
+
+    .completion-ring .ring-bg {
+      fill: none;
+      stroke: var(--line);
+      stroke-width: 8;
+    }
+
+    .completion-ring .ring-fill {
+      fill: none;
+      stroke: var(--success);
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 314;
+      stroke-dashoffset: 314;
+      transition: stroke-dashoffset 1s ease;
+    }
+
+    .ring-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--success);
+    }
+
+    /* ── Achievement Toast ── */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(120px);
+      background: var(--bg-2);
+      border: 1.5px solid var(--accent);
+      border-radius: 14px;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+      z-index: 100;
+      transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast-emoji { font-size: 2rem; }
+    .toast-title { font-weight: 700; color: var(--accent); font-size: 0.9rem; }
+    .toast-desc  { color: var(--muted-light); font-size: 0.8rem; }
+
+    /* ── Responsive ── */
+    @media (max-width: 640px) {
+      .topbar { padding: 10px 16px; }
+      .page   { padding: 24px 16px; }
+      .bottombar { padding: 12px 16px; }
+      .hero-stats { gap: 24px; }
+      .viz-token { padding: 10px 14px; font-size: 0.9rem; }
+      .att-bar-fill { width: 38px; }
+      .btn { padding: 10px 16px; font-size: 0.88rem; }
+      .step-pill { width: 24px; }
+      .step-pill.active { width: 36px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Top Bar ── -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      Auto-Atenção
+    </div>
+    <div class="steps-bar" id="stepsBar"></div>
+    <div class="topbar-meta" id="topMeta">1 / 8</div>
+  </header>
+
+  <!-- ── Pages ── -->
+  <div class="page-container">
+
+    <!-- PAGE 0: Início -->
+    <div class="page active" data-page="0">
+      <div class="page-inner hero-center">
+        <div class="hero-badge">🚀 Jornada Interativa</div>
+        <h1 class="hero-title">Domine a<br>Auto-Atenção</h1>
+        <p class="hero-desc">Navegue por 7 etapas interativas e entenda profundamente o mecanismo que revolucionou modelos de linguagem.</p>
+        <div class="hero-stats">
+          <div><div class="hero-stat-val">7</div><div class="hero-stat-lbl">Etapas</div></div>
+          <div><div class="hero-stat-val">~15</div><div class="hero-stat-lbl">Minutos</div></div>
+          <div><div class="hero-stat-val">3</div><div class="hero-stat-lbl">Questões</div></div>
+        </div>
+        <button class="btn btn-primary" onclick="goTo(1)" style="font-size:1.05rem;padding:14px 32px;border-radius:50px;">
+          Começar Jornada →
+        </button>
+      </div>
+    </div>
+
+    <!-- PAGE 1: Intuição -->
+    <div class="page" data-page="1">
+      <div class="page-inner">
+        <div class="page-tag page-tag-accent">Etapa 1 — Intuição</div>
+        <h2 class="page-title">Por que a auto-atenção importa?</h2>
+        <p class="page-subtitle">Ela permite que cada token construa contexto global ao comparar-se com todos os demais, eliminando a dependência sequencial e habilitando paralelismo com qualidade de representação superior.</p>
+
+        <div class="cards">
+          <div class="card">
+            <div class="card-emoji">1</div>
+            <div class="card-title">Visão global</div>
+            <div class="card-text">Cada posição acessa toda a sequência, não apenas vizinhos imediatos.</div>
+          </div>
+          <div class="card">
+            <div class="card-emoji">2</div>
+            <div class="card-title">Paralelismo real</div>
+            <div class="card-text">As relações entre tokens são calculadas em uma única passada.</div>
+          </div>
+          <div class="card">
+            <div class="card-emoji">3</div>
+            <div class="card-title">Contexto adaptativo</div>
+            <div class="card-text">Os pesos mudam conforme o conteúdo e a tarefa, não por posição fixa.</div>
+          </div>
+        </div>
+
+        <div class="illustration" aria-label="Ilustração didática da auto-atenção">
+          <svg viewBox="0 0 720 240" role="img" aria-label="Tokens conectados a uma matriz de atenção e a vetores de contexto">
+            <defs>
+              <linearGradient id="gradA" x1="0" x2="1">
+                <stop offset="0%" stop-color="#f7c45f" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#7bd3c6" stop-opacity="0.9"/>
+              </linearGradient>
+              <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.35"/>
+              </filter>
+            </defs>
+
+            <!-- Left: Tokens -->
+            <g fill="#13242b" stroke="rgba(255,255,255,0.2)" stroke-width="1.2">
+              <rect x="30" y="30" width="150" height="44" rx="10"/>
+              <rect x="30" y="98" width="150" height="44" rx="10"/>
+              <rect x="30" y="166" width="150" height="44" rx="10"/>
+            </g>
+            <g fill="#e9f2f1" font-family="IBM Plex Mono, monospace" font-size="14">
+              <text x="55" y="58">Token 1</text>
+              <text x="55" y="126">Token 2</text>
+              <text x="55" y="194">Token 3</text>
+            </g>
+
+            <!-- Middle: Attention matrix -->
+            <rect x="265" y="40" width="190" height="160" rx="16" fill="url(#gradA)" opacity="0.22" stroke="rgba(255,255,255,0.25)" stroke-width="1.4" filter="url(#softShadow)"/>
+            <g fill="#e9f2f1" font-family="IBM Plex Mono, monospace" font-size="13">
+              <text x="300" y="95">Matriz de</text>
+              <text x="300" y="118">Atenção</text>
+              <text x="300" y="150" opacity="0.7">softmax(QKᵀ)</text>
+            </g>
+
+            <!-- Right: Context vectors -->
+            <g fill="#13242b" stroke="rgba(255,255,255,0.2)" stroke-width="1.2">
+              <rect x="530" y="30" width="160" height="44" rx="10"/>
+              <rect x="530" y="98" width="160" height="44" rx="10"/>
+              <rect x="530" y="166" width="160" height="44" rx="10"/>
+            </g>
+            <g fill="#e9f2f1" font-family="IBM Plex Mono, monospace" font-size="13">
+              <text x="555" y="58">Contexto 1</text>
+              <text x="555" y="126">Contexto 2</text>
+              <text x="555" y="194">Contexto 3</text>
+            </g>
+
+            <!-- Connections -->
+            <g stroke="rgba(123,211,198,0.6)" stroke-width="2">
+              <line x1="180" y1="52" x2="265" y2="72"/>
+              <line x1="180" y1="120" x2="265" y2="120"/>
+              <line x1="180" y1="188" x2="265" y2="168"/>
+              <line x1="455" y1="72" x2="530" y2="52"/>
+              <line x1="455" y1="120" x2="530" y2="120"/>
+              <line x1="455" y1="168" x2="530" y2="188"/>
+            </g>
+          </svg>
+          <div class="illustration-caption">Visão geral: tokens geram uma matriz de atenção que produz novos vetores de contexto.</div>
+        </div>
+
+        <div class="callout">
+          <div class="callout-icon">Nota</div>
+          <div><strong>Ponto-chave:</strong> A auto-atenção capta dependências de longo alcance sem degradar o sinal do início da sequência, mantendo estabilidade e interpretabilidade.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 2: Q, K, V -->
+    <div class="page" data-page="2">
+      <div class="page-inner">
+        <div class="page-tag page-tag-teal">🔧 Etapa 2 — Componentes</div>
+        <h2 class="page-title">Query, Key &amp; Value</h2>
+        <p class="page-subtitle">Três projeções lineares que dão a cada token um papel diferente. Pense como uma busca em banco de dados:</p>
+
+        <div class="illustration" aria-label="Ilustração didática de Q, K e V">
+          <svg viewBox="0 0 760 240" role="img" aria-label="Tokens geram Q, K e V por projeções lineares">
+            <defs>
+              <linearGradient id="gradQ" x1="0" x2="1">
+                <stop offset="0%" stop-color="#7bd3c6" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#7bd3c6" stop-opacity="0.4"/>
+              </linearGradient>
+              <linearGradient id="gradK" x1="0" x2="1">
+                <stop offset="0%" stop-color="#f7c45f" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#f7c45f" stop-opacity="0.4"/>
+              </linearGradient>
+              <linearGradient id="gradV" x1="0" x2="1">
+                <stop offset="0%" stop-color="#f28b82" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#f28b82" stop-opacity="0.4"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Inputs -->
+            <g fill="#13242b" stroke="rgba(255,255,255,0.2)" stroke-width="1.2">
+              <rect x="26" y="40" width="150" height="44" rx="10"/>
+              <rect x="26" y="98" width="150" height="44" rx="10"/>
+              <rect x="26" y="156" width="150" height="44" rx="10"/>
+            </g>
+            <g fill="#e9f2f1" font-family="IBM Plex Mono, monospace" font-size="13">
+              <text x="50" y="68">Token A</text>
+              <text x="50" y="126">Token B</text>
+              <text x="50" y="184">Token C</text>
+            </g>
+
+            <!-- Projection blocks -->
+            <g fill="#0f1d22" stroke="rgba(255,255,255,0.18)" stroke-width="1.2">
+              <rect x="230" y="35" width="120" height="170" rx="14"/>
+              <rect x="380" y="35" width="120" height="170" rx="14"/>
+              <rect x="530" y="35" width="120" height="170" rx="14"/>
+            </g>
+            <g font-family="IBM Plex Mono, monospace" font-size="14" fill="#e9f2f1">
+              <text x="270" y="80">Wq</text>
+              <text x="420" y="80">Wk</text>
+              <text x="570" y="80">Wv</text>
+            </g>
+            <g font-family="IBM Plex Mono, monospace" font-size="12" fill="#b7c6c4">
+              <text x="252" y="118">projeção</text>
+              <text x="402" y="118">projeção</text>
+              <text x="552" y="118">projeção</text>
+            </g>
+
+            <!-- Outputs -->
+            <g>
+              <rect x="680" y="40" width="60" height="44" rx="10" fill="url(#gradQ)" />
+              <rect x="680" y="98" width="60" height="44" rx="10" fill="url(#gradK)" />
+              <rect x="680" y="156" width="60" height="44" rx="10" fill="url(#gradV)" />
+            </g>
+            <g font-family="IBM Plex Mono, monospace" font-size="14" fill="#0b1114">
+              <text x="700" y="68">Q</text>
+              <text x="700" y="126">K</text>
+              <text x="700" y="184">V</text>
+            </g>
+
+            <!-- Connections -->
+            <g stroke="rgba(123,211,198,0.5)" stroke-width="2">
+              <line x1="176" y1="62" x2="230" y2="62"/>
+              <line x1="176" y1="120" x2="230" y2="120"/>
+              <line x1="176" y1="178" x2="230" y2="178"/>
+              <line x1="350" y1="120" x2="380" y2="120"/>
+              <line x1="500" y1="120" x2="530" y2="120"/>
+              <line x1="650" y1="62" x2="680" y2="62"/>
+              <line x1="650" y1="120" x2="680" y2="120"/>
+              <line x1="650" y1="178" x2="680" y2="178"/>
+            </g>
+          </svg>
+          <div class="illustration-caption">Cada token gera três vetores: Q (consulta), K (chave) e V (valor).</div>
+        </div>
+
+        <div class="cards">
+          <div class="card card-colored" style="border-color: var(--accent);">
+            <div class="card-title" style="color:var(--accent);">Query (Consulta)</div>
+            <div class="card-text">O que estou procurando? A "pergunta" que cada token faz.</div>
+          </div>
+          <div class="card card-colored" style="border-color: var(--accent-2);">
+            <div class="card-title" style="color:var(--accent-2);">Key (Chave)</div>
+            <div class="card-text">O que eu ofereço? O "índice" que outros tokens usam para me encontrar.</div>
+          </div>
+          <div class="card card-colored" style="border-color: var(--accent-3);">
+            <div class="card-title" style="color:var(--accent-3);">Value (Valor)</div>
+            <div class="card-text">Qual informação carrego? O conteúdo que será efetivamente agregado.</div>
+          </div>
+        </div>
+
+        <div class="substeps">
+          <div class="substep">
+            <h3>Subetapa 1 — Projeções</h3>
+            <p>Transforme cada embedding X em três espaços: Q, K e V.</p>
+            <svg viewBox="0 0 320 120" role="img" aria-label="X multiplicado por matrizes Wq, Wk, Wv">
+              <rect x="20" y="36" width="70" height="48" rx="10" fill="#13242b" stroke="rgba(255,255,255,0.2)"/>
+              <rect x="110" y="18" width="70" height="30" rx="8" fill="#0f1d22" stroke="rgba(255,255,255,0.2)"/>
+              <rect x="110" y="54" width="70" height="30" rx="8" fill="#0f1d22" stroke="rgba(255,255,255,0.2)"/>
+              <rect x="110" y="90" width="70" height="30" rx="8" fill="#0f1d22" stroke="rgba(255,255,255,0.2)"/>
+              <rect x="220" y="20" width="70" height="28" rx="8" fill="rgba(123,211,198,0.7)"/>
+              <rect x="220" y="56" width="70" height="28" rx="8" fill="rgba(247,196,95,0.7)"/>
+              <rect x="220" y="92" width="70" height="28" rx="8" fill="rgba(242,139,130,0.7)"/>
+              <g font-family="IBM Plex Mono, monospace" font-size="12" fill="#e9f2f1">
+                <text x="44" y="66">X</text>
+                <text x="134" y="38">Wq</text>
+                <text x="134" y="74">Wk</text>
+                <text x="134" y="110">Wv</text>
+                <text x="246" y="38">Q</text>
+                <text x="246" y="74">K</text>
+                <text x="246" y="110">V</text>
+              </g>
+            </svg>
+            <div class="equation equation-small">Q = XWq, &nbsp; K = XWk, &nbsp; V = XWv</div>
+            <div class="code-block" style="margin:0;">
+              <div class="code-header"><span class="code-lang">python</span></div>
+              <div class="code-body">Q = X @ Wq\nK = X @ Wk\nV = X @ Wv</div>
+            </div>
+          </div>
+
+          <div class="substep">
+            <h3>Subetapa 2 — Similaridade</h3>
+            <p>Compare consultas e chaves para medir afinidade entre tokens.</p>
+            <svg viewBox="0 0 320 120" role="img" aria-label="Produto QK transposto">
+              <rect x="30" y="20" width="70" height="80" rx="10" fill="rgba(123,211,198,0.6)"/>
+              <rect x="120" y="20" width="70" height="80" rx="10" fill="rgba(247,196,95,0.6)"/>
+              <rect x="215" y="36" width="75" height="48" rx="10" fill="#13242b" stroke="rgba(255,255,255,0.2)"/>
+              <g font-family="IBM Plex Mono, monospace" font-size="12" fill="#0b1114">
+                <text x="55" y="66">Q</text>
+                <text x="145" y="66">Kᵀ</text>
+              </g>
+              <g font-family="IBM Plex Mono, monospace" font-size="12" fill="#e9f2f1">
+                <text x="235" y="66">Scores</text>
+              </g>
+            </svg>
+            <div class="equation equation-small">Scores = (Q · Kᵀ) / √dₖ</div>
+            <div class="code-block" style="margin:0;">
+              <div class="code-header"><span class="code-lang">python</span></div>
+              <div class="code-body">scores = (Q @ K.T) / sqrt(d_k)</div>
+            </div>
+          </div>
+
+          <div class="substep">
+            <h3>Subetapa 3 — Agregação</h3>
+            <p>Normalize os scores e combine os valores para criar o contexto.</p>
+            <svg viewBox="0 0 320 120" role="img" aria-label="Softmax aplicado e soma ponderada">
+              <rect x="24" y="38" width="78" height="44" rx="10" fill="#13242b" stroke="rgba(255,255,255,0.2)"/>
+              <rect x="120" y="18" width="80" height="30" rx="8" fill="rgba(123,211,198,0.6)"/>
+              <rect x="120" y="54" width="80" height="30" rx="8" fill="rgba(123,211,198,0.45)"/>
+              <rect x="120" y="90" width="80" height="30" rx="8" fill="rgba(123,211,198,0.3)"/>
+              <rect x="225" y="38" width="78" height="44" rx="10" fill="rgba(247,196,95,0.7)"/>
+              <g font-family="IBM Plex Mono, monospace" font-size="12" fill="#e9f2f1">
+                <text x="40" y="66">Scores</text>
+                <text x="142" y="38">A</text>
+                <text x="142" y="74">A</text>
+                <text x="142" y="110">A</text>
+                <text x="245" y="66">Z</text>
+              </g>
+            </svg>
+            <div class="equation equation-small">A = softmax(Scores), &nbsp; Z = A · V</div>
+            <div class="code-block" style="margin:0;">
+              <div class="code-header"><span class="code-lang">python</span></div>
+              <div class="code-body">A = softmax(scores, axis=1)\nZ = A @ V</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="equation">
+          Attention(Q, K, V) = softmax( (Q · Kᵀ) / √dₖ ) · V
+        </div>
+
+        <div class="callout">
+          <div class="callout-icon">⚠️</div>
+          <div><strong>Por que ÷√dₖ?</strong> O produto escalar cresce com a dimensão. Sem essa normalização, a softmax saturaria e produziria pesos quase binários (0 ou 1).</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 3: Visualização -->
+    <div class="page" data-page="3">
+      <div class="page-inner">
+        <div class="page-tag page-tag-pink">🎨 Etapa 3 — Visualização</div>
+        <h2 class="page-title">Veja a atenção em ação</h2>
+        <p class="page-subtitle">Clique em uma palavra para ver como ela distribui sua atenção entre as outras.</p>
+
+        <div class="viz-box">
+          <div class="viz-sentence" id="vizSentence">
+            <div class="viz-token" data-idx="0">O</div>
+            <div class="viz-token" data-idx="1">gato</div>
+            <div class="viz-token" data-idx="2">sentou</div>
+            <div class="viz-token" data-idx="3">no</div>
+            <div class="viz-token" data-idx="4">tapete</div>
+          </div>
+          <div class="attention-bars" id="attBars">
+            <div class="viz-placeholder">👆 Toque em uma palavra acima</div>
+          </div>
+        </div>
+
+        <div class="callout">
+          <div class="callout-icon">💡</div>
+          <div><strong>Observe:</strong> "gato" presta mais atenção a "sentou" e "tapete" (semântica) do que ao artigo "O". A atenção captura relações contextuais, não apenas proximidade.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 4: Fluxo -->
+    <div class="page" data-page="4">
+      <div class="page-inner">
+        <div class="page-tag page-tag-purple">🔄 Etapa 4 — Fluxo</div>
+        <h2 class="page-title">Passo a passo do cálculo</h2>
+        <p class="page-subtitle">Navegue por cada etapa da computação de auto-atenção:</p>
+
+        <div class="flow" id="flowList">
+          <div class="flow-item active" data-s="0">
+            <div class="flow-num">1</div>
+            <div class="flow-body">
+              <h4>Projeção Linear</h4>
+              <p>Multiplique X pelas matrizes Wq, Wk, Wv para obter Q, K, V.</p>
+            </div>
+          </div>
+          <div class="flow-item" data-s="1">
+            <div class="flow-num">2</div>
+            <div class="flow-body">
+              <h4>Produto Escalar</h4>
+              <p>Calcule Q · Kᵀ para medir a afinidade entre todos os pares.</p>
+            </div>
+          </div>
+          <div class="flow-item" data-s="2">
+            <div class="flow-num">3</div>
+            <div class="flow-body">
+              <h4>Escalonamento</h4>
+              <p>Divida por √dₖ para estabilizar os gradientes e evitar saturação.</p>
+            </div>
+          </div>
+          <div class="flow-item" data-s="3">
+            <div class="flow-num">4</div>
+            <div class="flow-body">
+              <h4>Softmax</h4>
+              <p>Normalize cada linha para criar uma distribuição de probabilidade.</p>
+            </div>
+          </div>
+          <div class="flow-item" data-s="4">
+            <div class="flow-num">5</div>
+            <div class="flow-body">
+              <h4>Agregação Ponderada</h4>
+              <p>Multiplique pelos valores V — cada token recebe um mix contextual.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="flow-controls">
+          <button class="btn btn-ghost btn-sm" id="flowPrev" disabled onclick="flowStep(-1)">← Anterior</button>
+          <button class="btn btn-primary btn-sm" id="flowNext" onclick="flowStep(1)">Próxima →</button>
+          <button class="btn btn-ghost btn-sm" onclick="flowReset()">↺ Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 5: Código -->
+    <div class="page" data-page="5">
+      <div class="page-inner">
+        <div class="page-tag page-tag-green">💻 Etapa 5 — Código</div>
+        <h2 class="page-title">Implementação em Python</h2>
+        <p class="page-subtitle">Uma implementação mínima com NumPy para solidificar o entendimento:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">Python / NumPy</span>
+            <button class="btn btn-ghost btn-sm" onclick="copyCode()">📋 Copiar</button>
+          </div>
+          <div class="code-body" id="codeBody"><span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="kw">def</span> <span class="fn">self_attention</span>(X, Wq, Wk, Wv):
+    <span class="str">"""
+    X:  (seq_len, d_model) — embeddings de entrada
+    Wq, Wk, Wv: matrizes de projeção
+    """</span>
+    <span class="cm"># 1. Projeções lineares</span>
+    Q <span class="op">=</span> X <span class="op">@</span> Wq   <span class="cm"># Queries</span>
+    K <span class="op">=</span> X <span class="op">@</span> Wk   <span class="cm"># Keys</span>
+    V <span class="op">=</span> X <span class="op">@</span> Wv   <span class="cm"># Values</span>
+
+    d_k <span class="op">=</span> Q.shape[<span class="op">-</span><span class="str">1</span>]
+
+    <span class="cm"># 2. Scores de atenção (produto escalar escalado)</span>
+    scores <span class="op">=</span> (Q <span class="op">@</span> K.T) <span class="op">/</span> np.<span class="fn">sqrt</span>(d_k)
+
+    <span class="cm"># 3. Softmax por linha</span>
+    exp <span class="op">=</span> np.<span class="fn">exp</span>(scores)
+    weights <span class="op">=</span> exp <span class="op">/</span> exp.<span class="fn">sum</span>(axis<span class="op">=</span><span class="str">1</span>, keepdims<span class="op">=</span><span class="kw">True</span>)
+
+    <span class="cm"># 4. Agregação ponderada</span>
+    output <span class="op">=</span> weights <span class="op">@</span> V
+
+    <span class="kw">return</span> output, weights
+
+<span class="cm"># Multi-head: repita com diferentes Wq, Wk, Wv e concatene!</span></div>
+        </div>
+
+        <div class="lab" id="attLab">
+          <div class="page-tag page-tag-teal">Laboratório Interativo</div>
+          <h3 style="margin:0 0 6px;">Calcule a atenção com as próprias mãos</h3>
+          <p class="page-subtitle" style="margin-bottom:12px;">Escolha o token de consulta, ajuste a temperatura e observe scores, pesos e contexto.</p>
+
+          <div class="lab-grid">
+            <div class="lab-card">
+              <div class="lab-title">Controles</div>
+              <div>
+                <div class="lab-label">Token de Consulta</div>
+                <div class="pill-group" id="labQueries">
+                  <button class="pill active" data-i="0">Token A</button>
+                  <button class="pill" data-i="1">Token B</button>
+                  <button class="pill" data-i="2">Token C</button>
+                </div>
+              </div>
+              <div>
+                <div class="lab-label">Temperatura (τ)</div>
+                <div class="lab-range">
+                  <input type="range" min="0.6" max="2.0" step="0.1" value="1.0" id="labTemp" />
+                  <div id="labTempVal" style="min-width:40px;">1.0</div>
+                </div>
+              </div>
+              <label style="display:flex;gap:10px;align-items:center;font-size:0.9rem;color:var(--muted-light);">
+                <input type="checkbox" id="labMask" />
+                Aplicar máscara causal (não olhar o futuro)
+              </label>
+              <div class="equation equation-small">Scores = (Q · Kᵀ) / (√dₖ · τ)</div>
+            </div>
+
+            <div class="lab-card">
+              <div class="lab-title">Resultados</div>
+              <div class="lab-table">
+                <div class="lab-row">
+                  <strong>Scores</strong>
+                  <div class="lab-values" id="labScores"></div>
+                </div>
+                <div class="lab-row">
+                  <strong>Pesos (A)</strong>
+                  <div class="lab-values" id="labWeights"></div>
+                </div>
+                <div class="lab-row">
+                  <strong>Contexto (Z)</strong>
+                  <div class="lab-values" id="labContext"></div>
+                </div>
+              </div>
+
+              <div class="lab-check">
+                <div class="lab-title">Auto-checagem</div>
+                <div class="lab-label">Qual token recebeu maior atenção?</div>
+                <div class="lab-choices" id="labChoices">
+                  <button data-i="0">Token A</button>
+                  <button data-i="1">Token B</button>
+                  <button data-i="2">Token C</button>
+                </div>
+                <div class="lab-feedback" id="labFeedback"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="code-block" style="margin-bottom:0;">
+            <div class="code-header">
+              <span class="code-lang">python</span>
+            </div>
+            <div class="code-body">scores = (Q @ K.T) / (np.sqrt(d_k) * tau)\nA = softmax(scores, axis=1)\nZ = A @ V</div>
+          </div>
+        </div>
+
+        <div class="callout">
+          <div class="callout-icon">🚀</div>
+          <div><strong>Na prática:</strong> PyTorch/TensorFlow adicionam batching, máscaras causais e múltiplas cabeças (multi-head). A lógica central é exatamente essa.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 6: Quiz -->
+    <div class="page" data-page="6">
+      <div class="page-inner">
+        <div class="page-tag page-tag-accent">🧠 Etapa 6 — Quiz</div>
+        <h2 class="page-title">Teste seu conhecimento</h2>
+        <p class="page-subtitle">3 perguntas rápidas para consolidar o que você aprendeu:</p>
+
+        <div class="quiz-progress-dots" id="qDots"></div>
+        <div id="quizArea"></div>
+      </div>
+    </div>
+
+    <!-- PAGE 7: Conclusão -->
+    <div class="page" data-page="7">
+      <div class="page-inner">
+        <div class="page-tag page-tag-green">🎓 Etapa 7 — Conclusão</div>
+        <h2 class="page-title">Checkpoint de Aprendizado</h2>
+        <p class="page-subtitle">O que você conquistou nesta jornada:</p>
+
+        <ul class="checklist" id="checklistEl">
+          <li data-req="1"><div class="chk"></div>A auto-atenção cria contexto global comparando todos os tokens.</li>
+          <li data-req="2"><div class="chk"></div>Query, Key e Value separam consulta, índice e conteúdo.</li>
+          <li data-req="2"><div class="chk"></div>O fator √dₖ estabiliza a distribuição de atenção.</li>
+          <li data-req="4"><div class="chk"></div>O mecanismo é totalmente paralelizável.</li>
+          <li data-req="5"><div class="chk"></div>Você sabe implementar auto-atenção em código!</li>
+        </ul>
+
+        <div class="completion-ring" id="compRing">
+          <svg width="120" height="120" viewBox="0 0 120 120">
+            <circle class="ring-bg" cx="60" cy="60" r="50"/>
+            <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="50"/>
+          </svg>
+          <div class="ring-text" id="ringText">0%</div>
+        </div>
+
+        <div id="finalMsg" style="text-align:center;margin-top:20px;display:none;">
+          <h3 style="color:var(--success);font-size:1.4rem;margin-bottom:8px;">🎉 Jornada Completa!</h3>
+          <p style="color:var(--muted-light);">Próximos passos: Multi-Head Attention → Transformer completo → Fine-tuning de LLMs</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Bottom Bar ── -->
+  <footer class="bottombar">
+    <button class="btn btn-ghost" id="btnPrev" onclick="prev()" disabled>← Anterior</button>
+    <div style="font-size:0.78rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;" id="pageLabel">Início</div>
+    <button class="btn btn-primary" id="btnNext" onclick="next()">Começar →</button>
+  </footer>
+</div>
+
+<!-- ── Toast ── -->
+<div class="toast" id="toast">
+  <div class="toast-emoji" id="toastEmoji">🏆</div>
+  <div>
+    <div class="toast-title" id="toastTitle">Conquista!</div>
+    <div class="toast-desc" id="toastDesc">Você avançou</div>
+  </div>
+</div>
+
+<script>
+// ─── State ───
+const TOTAL = 8;
+let cur = 0;
+let visited = new Set([0]);
+let flowIdx = 0;
+let quizIdx = 0;
+let quizAns = [];
+
+const pageLabels = ['Início','Intuição','Q, K, V','Visualização','Fluxo','Código','Quiz','Conclusão'];
+
+const achievements = {
+  1: { e:'💡', t:'Primeiro Passo!', d:'Você entendeu a intuição' },
+  2: { e:'🔑', t:'Arquiteto!', d:'Dominou Q, K e V' },
+  3: { e:'👁️', t:'Visualizador!', d:'Viu a atenção em ação' },
+  4: { e:'📊', t:'Fluxo Dominado!', d:'Compreendeu o algoritmo' },
+  5: { e:'🐍', t:'Coder!', d:'Leu o código completo' },
+  6: { e:'🧠', t:'Quiz Completo!', d:'Respondeu todas as perguntas' },
+  7: { e:'🎉', t:'Jornada Completa!', d:'Você é expert em auto-atenção' }
+};
+
+const quizData = [
+  {
+    q: "Por que dividimos Q·Kᵀ por √dₖ?",
+    opts: ["Acelerar o cálculo","Evitar saturação da softmax","Normalizar os vetores","Reduzir uso de memória"],
+    ans: 1,
+    exp: "Sem escalonamento, valores muito grandes fariam a softmax produzir distribuições quase one-hot."
+  },
+  {
+    q: "Qual a principal vantagem sobre RNNs?",
+    opts: ["Usa menos memória","É mais simples de codificar","Paralelismo e captura de longo alcance","Embeddings menores"],
+    ans: 2,
+    exp: "A auto-atenção processa todos os tokens simultaneamente, sem propagação sequencial."
+  },
+  {
+    q: "O que os Values (V) representam?",
+    opts: ["A pergunta de cada token","O índice para busca","O conteúdo informacional agregado","Os pesos de atenção"],
+    ans: 2,
+    exp: "Values carregam a informação que será ponderada. Keys determinam relevância, Queries fazem a consulta."
+  }
+];
+
+const attWeights = {
+  0: [.35,.20,.15,.15,.15],
+  1: [.10,.30,.25,.10,.25],
+  2: [.08,.28,.30,.12,.22],
+  3: [.12,.15,.20,.33,.20],
+  4: [.08,.25,.22,.15,.30]
+};
+const toks = ['O','gato','sentou','no','tapete'];
+
+// ─── Lab Data ───
+const labData = {
+  Q: [
+    [0.8, 0.2],
+    [0.1, 0.9],
+    [0.5, 0.5]
+  ],
+  K: [
+    [0.7, 0.1],
+    [0.2, 0.8],
+    [0.6, 0.4]
+  ],
+  V: [
+    [1.0, 0.0],
+    [0.2, 0.8],
+    [0.7, 0.3]
+  ],
+  d_k: 2
+};
+let labQueryIdx = 0;
+let labTemp = 1.0;
+let labMask = false;
+
+// ─── Init ───
+buildSteps();
+updateUI();
+setupViz();
+initLab();
+
+function buildSteps() {
+  const bar = document.getElementById('stepsBar');
+  bar.innerHTML = '';
+  for (let i = 0; i < TOTAL; i++) {
+    const d = document.createElement('div');
+    d.className = 'step-pill';
+    d.onclick = () => { if (visited.has(i)) goTo(i); };
+    bar.appendChild(d);
+  }
+}
+
+// ─── Navigation ───
+function goTo(n) {
+  if (n < 0 || n >= TOTAL) return;
+  const pages = document.querySelectorAll('.page');
+  const old = pages[cur];
+  const nxt = pages[n];
+
+  old.classList.remove('active');
+  old.classList.add(n > cur ? 'exit-left' : '');
+  setTimeout(() => old.classList.remove('exit-left'), 450);
+
+  nxt.classList.add('active');
+
+  const wasNew = !visited.has(n);
+  cur = n;
+  visited.add(n);
+  updateUI();
+
+  if (wasNew && n >= 1 && n <= 7) {
+    showToast(achievements[n]);
+  }
+
+  if (n === 6) initQuiz();
+  if (n === 7) updateChecklist();
+}
+
+function next() { goTo(cur + 1); }
+function prev() { goTo(cur - 1); }
+
+function updateUI() {
+  // Step pills
+  document.querySelectorAll('.step-pill').forEach((p, i) => {
+    p.classList.toggle('active', i === cur);
+    p.classList.toggle('done', visited.has(i) && i !== cur);
+  });
+
+  // Meta
+  document.getElementById('topMeta').textContent = `${cur + 1} / ${TOTAL}`;
+  document.getElementById('pageLabel').textContent = pageLabels[cur] || '';
+
+  // Buttons
+  const bp = document.getElementById('btnPrev');
+  const bn = document.getElementById('btnNext');
+  bp.disabled = cur === 0;
+
+  if (cur === 0) {
+    bn.textContent = 'Começar →';
+  } else if (cur === TOTAL - 1) {
+    bn.textContent = '↺ Recomeçar';
+    bn.onclick = () => resetAll();
+  } else {
+    bn.textContent = 'Próxima →';
+    bn.onclick = () => next();
+  }
+}
+
+// ─── Toast ───
+function showToast(a) {
+  if (!a) return;
+  document.getElementById('toastEmoji').textContent = a.e;
+  document.getElementById('toastTitle').textContent = a.t;
+  document.getElementById('toastDesc').textContent = a.d;
+  const el = document.getElementById('toast');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ─── Attention Viz ───
+function setupViz() {
+  document.querySelectorAll('.viz-token').forEach(t => {
+    t.addEventListener('click', () => selectVizToken(+t.dataset.idx));
+  });
+}
+
+function selectVizToken(idx) {
+  document.querySelectorAll('.viz-token').forEach((t, i) => {
+    t.classList.toggle('selected', i === idx);
+  });
+  const w = attWeights[idx];
+  const c = document.getElementById('attBars');
+  c.innerHTML = w.map((v, i) => `
+    <div class="att-bar">
+      <div class="att-bar-fill" style="height:${v * 220}px;">${(v*100).toFixed(0)}%</div>
+      <div class="att-bar-label">${toks[i]}</div>
+    </div>
+  `).join('');
+}
+
+// ─── Flow Steps ───
+function flowStep(dir) {
+  const nxt = flowIdx + dir;
+  if (nxt < 0 || nxt > 4) return;
+  flowIdx = nxt;
+  renderFlow();
+}
+
+function flowReset() { flowIdx = 0; renderFlow(); }
+
+function renderFlow() {
+  document.querySelectorAll('.flow-item').forEach((el, i) => {
+    el.classList.toggle('active', i === flowIdx);
+    el.classList.toggle('done', i < flowIdx);
+  });
+  document.getElementById('flowPrev').disabled = flowIdx === 0;
+  document.getElementById('flowNext').disabled = flowIdx === 4;
+}
+
+// ─── Code Copy ───
+function copyCode() {
+  const raw = document.getElementById('codeBody').textContent;
+  navigator.clipboard.writeText(raw).then(() => {
+    showToast({ e:'📋', t:'Copiado!', d:'Código copiado para a área de transferência' });
+  });
+}
+
+// ─── Quiz ───
+function initQuiz() {
+  quizIdx = 0;
+  quizAns = [];
+  renderQuiz();
+}
+
+function renderQuiz() {
+  // dots
+  const dots = document.getElementById('qDots');
+  dots.innerHTML = quizData.map((_, i) =>
+    `<div class="q-dot ${i < quizIdx ? 'done' : i === quizIdx ? 'current' : ''}"></div>`
+  ).join('');
+
+  const area = document.getElementById('quizArea');
+
+  if (quizIdx >= quizData.length) {
+    const score = quizAns.filter(Boolean).length;
+    area.innerHTML = `
+      <div style="text-align:center;padding:30px 0;">
+        <div style="font-size:3.5rem;margin-bottom:12px;">${score===3?'🏆':score>=2?'👏':'💪'}</div>
+        <h3 style="margin-bottom:8px;">Você acertou ${score} de 3!</h3>
+        <p style="color:var(--muted-light);">${
+          score===3 ? 'Perfeito! Conceitos dominados!' :
+          score>=2 ? 'Muito bom! Quase lá.' :
+          'Continue estudando, você está no caminho!'
+        }</p>
+      </div>
+    `;
+    return;
+  }
+
+  const q = quizData[quizIdx];
+  area.innerHTML = `
+    <div class="quiz-q"><strong>${quizIdx+1}.</strong> ${q.q}</div>
+    <div class="quiz-opts" id="qOpts">
+      ${q.opts.map((o,i) => `<button class="quiz-opt" data-i="${i}">${o}</button>`).join('')}
+    </div>
+    <div class="quiz-feedback" id="qFeed"></div>
+    <button class="btn btn-primary btn-sm" id="qNext" style="margin-top:16px;display:none;" onclick="nextQ()">Próxima →</button>
+  `;
+
+  document.querySelectorAll('#qOpts .quiz-opt').forEach(b => {
+    b.addEventListener('click', () => answerQuiz(+b.dataset.i));
+  });
+}
+
+function answerQuiz(i) {
+  const q = quizData[quizIdx];
+  const btns = document.querySelectorAll('#qOpts .quiz-opt');
+  btns.forEach((b, j) => {
+    b.disabled = true;
+    b.style.pointerEvents = 'none';
+    if (j === q.ans) b.classList.add('correct');
+    else if (j === i) b.classList.add('wrong');
+  });
+  const ok = i === q.ans;
+  quizAns.push(ok);
+  const fb = document.getElementById('qFeed');
+  fb.className = `quiz-feedback show ${ok ? 'ok' : 'nok'}`;
+  fb.textContent = (ok ? '✅ Correto! ' : '❌ Não exatamente. ') + q.exp;
+  document.getElementById('qNext').style.display = 'inline-flex';
+}
+
+function nextQ() {
+  quizIdx++;
+  renderQuiz();
+  if (quizIdx >= quizData.length) {
+    // quiz done — do NOT auto-navigate
+  }
+}
+
+// ─── Checklist ───
+function updateChecklist() {
+  const items = document.querySelectorAll('#checklistEl li');
+  let done = 0;
+  items.forEach(li => {
+    const req = +li.dataset.req;
+    if (visited.has(req)) {
+      li.classList.add('checked');
+      li.querySelector('.chk').textContent = '✓';
+      done++;
+    }
+  });
+  const pct = Math.round(done / items.length * 100);
+  const offset = 314 - (314 * pct / 100);
+  document.getElementById('ringFill').style.strokeDashoffset = offset;
+  document.getElementById('ringText').textContent = pct + '%';
+
+  if (pct === 100) {
+    document.getElementById('finalMsg').style.display = 'block';
+  }
+}
+
+// ─── Reset ───
+function resetAll() {
+  visited = new Set([0]);
+  flowIdx = 0;
+  quizIdx = 0;
+  quizAns = [];
+
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active','exit-left'));
+  cur = 0;
+  document.querySelector('[data-page="0"]').classList.add('active');
+  buildSteps();
+  updateUI();
+  renderFlow();
+
+  // reset checklist
+  document.querySelectorAll('#checklistEl li').forEach(li => {
+    li.classList.remove('checked');
+    li.querySelector('.chk').textContent = '';
+  });
+  document.getElementById('ringFill').style.strokeDashoffset = 314;
+  document.getElementById('ringText').textContent = '0%';
+  document.getElementById('finalMsg').style.display = 'none';
+
+  // reset viz
+  document.querySelectorAll('.viz-token').forEach(t => t.classList.remove('selected'));
+  document.getElementById('attBars').innerHTML = '<div class="viz-placeholder">👆 Toque em uma palavra acima</div>';
+
+  // rebind next button
+  document.getElementById('btnNext').onclick = () => next();
+}
+
+// ─── Keyboard ───
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') next();
+  if (e.key === 'ArrowLeft') prev();
+});
+</script>
+</body>
+</html>
